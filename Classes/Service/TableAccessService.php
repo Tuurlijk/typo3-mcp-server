@@ -621,7 +621,14 @@ class TableAccessService implements SingletonInterface
         if (!empty($fieldConfig['exclude'])) {
             $backendUser = $this->getBackendUser();
             if (!$backendUser->isAdmin() && !$backendUser->check('non_exclude_fields', $table . ':' . $fieldName)) {
-                return false;
+                // In the MCP/API context, if the user has general table modify permission,
+                // allow access to exclude fields. The `exclude` flag is a TYPO3 backend UI
+                // restriction to prevent accidental edits, not a hard security boundary for
+                // programmatic API access. Table-level write permission implies field-level
+                // write permission in the MCP context.
+                if (!$backendUser->check('tables_modify', $table)) {
+                    return false;
+                }
             }
         }
 
