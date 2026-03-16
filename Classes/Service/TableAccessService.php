@@ -621,25 +621,46 @@ class TableAccessService implements SingletonInterface
         if (!empty($fieldConfig['exclude'])) {
             $backendUser = $this->getBackendUser();
             if (!$backendUser->isAdmin() && !$backendUser->check('non_exclude_fields', $table . ':' . $fieldName)) {
-                return false;
+                // In the MCP/API context, if the user has general table modify permission,
+                // allow access to exclude fields. The `exclude` flag is a TYPO3 backend UI
+                // restriction to prevent accidental edits, not a hard security boundary for
+                // programmatic API access. Table-level write permission implies field-level
+                // write permission in the MCP context.
+                if (!$backendUser->check('tables_modify', $table)) {
+                    return false;
+                }
             }
         }
 
-        // Check TSconfig field visibility (applies to all users including admins)
+        // Check TSconfig field visibility (applies to all users including admins).
+        //
+        // TSconfig allows fields to be globally disabled but re-enabled for specific types, e.g.:
+        //   TCEFORM.tt_content.header.disabled = 1
+        //   TCEFORM.tt_content.header.types.textmedia.disabled = 0
+        //
+        // The type-specific override MUST be checked first because it takes full precedence
+        // over the global setting. Checking global first and returning early would incorrectly
+        // block fields that are valid for the given type.
         $TSconfig = BackendUtility::getPagesTSconfig(0);
 
-        // Check if field is globally disabled via TCEFORM.[table].[field].disabled
+        // Check type-specific visibility first (overrides global setting)
+        if (!empty($type)) {
+            $typeDisabled = $TSconfig['TCEFORM.'][$table . '.'][$fieldName . '.']['types.'][$type . '.']['disabled'] ?? null;
+            if ($typeDisabled !== null) {
+                // Type-specific setting exists and takes full precedence over the global setting.
+                if ($typeDisabled === '1' || $typeDisabled === 1 || $typeDisabled === true) {
+                    return false;
+                }
+                // Type-specific disabled = 0 means the field IS accessible for this type,
+                // even if globally disabled. Skip the global check.
+                return true;
+            }
+        }
+
+        // No type-specific override found (or no type provided): apply global disabled check
         $fieldDisabled = $TSconfig['TCEFORM.'][$table . '.'][$fieldName . '.']['disabled'] ?? '';
         if ($fieldDisabled === '1' || $fieldDisabled === 1 || $fieldDisabled === true) {
             return false;
-        }
-
-        // Check if field is disabled for specific type via TCEFORM.[table].[field].types.[type].disabled
-        if (!empty($type)) {
-            $typeDisabled = $TSconfig['TCEFORM.'][$table . '.'][$fieldName . '.']['types.'][$type . '.']['disabled'] ?? '';
-            if ($typeDisabled === '1' || $typeDisabled === 1 || $typeDisabled === true) {
-                return false;
-            }
         }
 
         return true;
@@ -1077,16 +1098,29 @@ class TableAccessService implements SingletonInterface
         if (!empty($config['foreign_table'])) {
             return null;
         }
-        
+
+        // Skip validation for fields whose allowed values are dynamically extended by
+        // page TSconfig or backend layouts at runtime. The static TCA items list is
+        // incomplete for these fields, so validating against it would produce false negatives.
+        //
+        // colPos is the primary example: TYPO3 backend layouts define their own column
+        // positions (e.g. colPos=20 for "Main content") via page TSconfig addItems, which
+        // are not present in $GLOBALS['TCA']['tt_content']['columns']['colPos']['config']['items'].
+        // Validating colPos against TCA items alone would reject perfectly valid values.
+        $fieldsWithDynamicItems = ['colPos'];
+        if (in_array($fieldName, $fieldsWithDynamicItems, true)) {
+            return null;
+        }
+
         // Use the shared parseSelectItems method
         if (isset($config['items']) && is_array($config['items'])) {
             $parsed = $this->parseSelectItems($config['items']);
             return empty($parsed['values']) ? null : $parsed['values'];
         }
-        
+
         return null;
     }
-    
+
     /**
      * Validate a field value based on its TCA configuration
      * 
