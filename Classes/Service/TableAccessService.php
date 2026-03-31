@@ -20,13 +20,13 @@ class TableAccessService implements SingletonInterface
     protected ?BackendUserAuthentication $backendUser = null;
     protected WorkspaceContextService $workspaceContextService;
     protected TcaSchemaFactory $tcaSchemaFactory;
-    
+
     public function __construct()
     {
         $this->workspaceContextService = GeneralUtility::makeInstance(WorkspaceContextService::class);
         $this->tcaSchemaFactory = GeneralUtility::makeInstance(TcaSchemaFactory::class);
     }
-    
+
     /**
      * Get the current backend user, ensuring it's properly initialized
      */
@@ -38,59 +38,59 @@ class TableAccessService implements SingletonInterface
             }
             $this->backendUser = $GLOBALS['BE_USER'];
         }
-        
+
         return $this->backendUser;
     }
-    
+
     /**
      * Get all tables that are accessible to the current user
-     * 
+     *
      * @param bool $includeReadOnly Include read-only tables
      * @return array Array of table names with access information
      */
     public function getAccessibleTables(bool $includeReadOnly = false): array
     {
         $accessibleTables = [];
-        
+
         foreach (array_keys($GLOBALS['TCA']) as $table) {
             $accessInfo = $this->getTableAccessInfo($table);
-            
+
             if ($accessInfo['accessible']) {
                 // Skip read-only tables if not requested
                 if (!$includeReadOnly && $accessInfo['read_only']) {
                     continue;
                 }
-                
+
                 $accessibleTables[$table] = $accessInfo;
             }
         }
-        
+
         return $accessibleTables;
     }
-    
+
     /**
      * Get all tables that are readable (less restrictive - no workspace capability required)
-     * 
+     *
      * @return array Array of table names with access information
      */
     public function getReadableTables(): array
     {
         $readableTables = [];
-        
+
         foreach (array_keys($GLOBALS['TCA']) as $table) {
             $accessInfo = $this->getTableAccessInfo($table, false); // Don't require workspace capability
-            
+
             if ($accessInfo['accessible']) {
                 $readableTables[$table] = $accessInfo;
             }
         }
-        
+
         return $readableTables;
     }
-    
+
     /**
      * Check if a table can be accessed by the current user
-     * 
+     *
      * @param string $table Table name
      * @return bool
      */
@@ -99,10 +99,10 @@ class TableAccessService implements SingletonInterface
         $accessInfo = $this->getTableAccessInfo($table);
         return $accessInfo['accessible'];
     }
-    
+
     /**
      * Check if a table can be accessed for read operations (less restrictive)
-     * 
+     *
      * @param string $table Table name
      * @return bool
      */
@@ -111,10 +111,10 @@ class TableAccessService implements SingletonInterface
         $accessInfo = $this->getTableAccessInfo($table, false); // Don't require workspace capability
         return $accessInfo['accessible'];
     }
-    
+
     /**
      * Get detailed access information for a table
-     * 
+     *
      * @param string $table Table name
      * @param bool $requireWorkspaceCapability Whether workspace capability is required (default: true)
      * @return array Detailed access information
@@ -134,35 +134,35 @@ class TableAccessService implements SingletonInterface
                 'delete' => false,
             ],
         ];
-        
+
         // Check if table exists in TCA
         if (!isset($GLOBALS['TCA'][$table])) {
             $info['reasons'][] = 'Table does not exist in TCA';
             return $info;
         }
-        
+
         // Check if table is a truly restricted system table
         if ($this->isRestrictedSystemTable($table)) {
             $info['reasons'][] = 'Table is restricted for security or system integrity reasons';
             return $info;
         }
-        
+
         // Check workspace capability (required for write operations)
         $info['workspace_capable'] = BackendUtility::isTableWorkspaceEnabled($table);
         if ($requireWorkspaceCapability && !$info['workspace_capable']) {
             $info['reasons'][] = 'Table is not workspace-capable (required for write operations)';
             return $info;
         }
-        
+
         // Check user permissions
         $permissions = $this->checkUserPermissions($table);
         $info['permissions'] = $permissions;
-        
+
         if (!$permissions['read']) {
             $info['reasons'][] = 'User does not have read permission for this table';
             return $info;
         }
-        
+
         // Check if table is read-only
         $info['read_only'] = $this->isTableReadOnly($table);
         if ($info['read_only']) {
@@ -170,22 +170,22 @@ class TableAccessService implements SingletonInterface
             $info['permissions']['write'] = false;
             $info['permissions']['delete'] = false;
         }
-        
+
         // Check field restrictions
         $fieldRestrictions = $this->getFieldRestrictions($table);
         if (!empty($fieldRestrictions)) {
             $info['restrictions'] = array_merge($info['restrictions'], $fieldRestrictions);
         }
-        
+
         // If we made it here, the table is accessible
         $info['accessible'] = true;
-        
+
         return $info;
     }
-    
+
     /**
      * Validate that a table can be accessed, throwing an exception if not
-     * 
+     *
      * @param string $table Table name
      * @param string $operation Optional operation being attempted (read, write, delete)
      * @throws \InvalidArgumentException If table cannot be accessed
@@ -193,14 +193,14 @@ class TableAccessService implements SingletonInterface
     public function validateTableAccess(string $table, string $operation = 'read'): void
     {
         $accessInfo = $this->getTableAccessInfo($table);
-        
+
         if (!$accessInfo['accessible']) {
             $reasons = implode(', ', $accessInfo['reasons']);
             throw new \InvalidArgumentException(
                 "Cannot access table '{$table}': {$reasons}"
             );
         }
-        
+
         // Check specific operation permission
         if ($operation !== 'read' && !$accessInfo['permissions'][$operation]) {
             throw new \InvalidArgumentException(
@@ -208,10 +208,10 @@ class TableAccessService implements SingletonInterface
             );
         }
     }
-    
+
     /**
      * Get the schema for an accessible table
-     * 
+     *
      * @param string $table Table name
      * @param string $type Record type (optional)
      * @return array Schema information
@@ -220,20 +220,20 @@ class TableAccessService implements SingletonInterface
     public function getTableSchema(string $table, string $type = ''): array
     {
         $this->validateTableAccess($table);
-        
+
         $schema = [
             'table' => $table,
             'type' => $type,
             'fields' => $this->getAvailableFields($table, $type),
             'ctrl' => $this->getTableControlInfo($table),
         ];
-        
+
         return $schema;
     }
-    
+
     /**
      * Get available fields for a table and type
-     * 
+     *
      * @param string $table Table name
      * @param string $type Record type (optional)
      * @return array Field configuration
@@ -241,23 +241,23 @@ class TableAccessService implements SingletonInterface
     public function getAvailableFields(string $table, string $type = ''): array
     {
         $this->validateTableAccess($table);
-        
+
         // Check if schema exists for this table
         if (!$this->tcaSchemaFactory->has($table)) {
             return [];
         }
-        
+
         $schema = $this->tcaSchemaFactory->get($table);
         $fields = [];
         $subtypeField = null;
-        
+
         // If a specific type is provided and the schema supports sub-schemas
         if (!empty($type) && $schema->hasSubSchema($type)) {
             $subSchema = $schema->getSubSchema($type);
-            
+
             // Check if this type uses subtypes (e.g., plugins using list_type)
             $subtypeField = $subSchema->getSubTypeDivisorField();
-            
+
             // Get fields from the sub-schema
             foreach ($subSchema->getFields() as $field) {
                 $fieldName = $field->getName();
@@ -270,7 +270,7 @@ class TableAccessService implements SingletonInterface
                 // Get the default type from TCA configuration
                 $tca = $GLOBALS['TCA'][$table] ?? [];
                 $defaultType = $tca['columns'][$schema->getSubSchemaTypeInformation()->getFieldName()]['config']['default'] ?? '';
-                
+
                 if (!empty($defaultType) && $schema->hasSubSchema($defaultType)) {
                     $subSchema = $schema->getSubSchema($defaultType);
                     foreach ($subSchema->getFields() as $field) {
@@ -292,28 +292,28 @@ class TableAccessService implements SingletonInterface
                 }
             }
         }
-        
+
         // Handle subtypes pattern: If a type uses subtypes and has FlexForm configurations,
         // ensure FlexForm fields are included even if not explicitly in showitem
         if ($subtypeField !== null) {
             $subtypeFieldName = $subtypeField->getName();
             $this->addSubtypeFields($table, $type, $subtypeFieldName, $fields);
         }
-        
+
         // Apply field-level access restrictions
         foreach ($fields as $fieldName => $fieldConfig) {
             if (!$this->canAccessField($table, $fieldName, $type)) {
                 unset($fields[$fieldName]);
             }
         }
-        
+
         return $fields;
     }
-    
+
     /**
      * Add fields that should be available based on subtype configuration
      * This handles the deprecated subtypes system and FlexForm fields
-     * 
+     *
      * @param string $table Table name
      * @param string $type Record type
      * @param string $subtypeField The subtype field name (e.g., 'list_type')
@@ -322,7 +322,7 @@ class TableAccessService implements SingletonInterface
     protected function addSubtypeFields(string $table, string $type, string $subtypeField, array &$fields): void
     {
         $tca = $GLOBALS['TCA'][$table] ?? [];
-        
+
         // Check if there are FlexForm fields configured
         $flexFormFields = [];
         foreach ($tca['columns'] ?? [] as $fieldName => $fieldConfig) {
@@ -330,11 +330,11 @@ class TableAccessService implements SingletonInterface
                 $flexFormFields[] = $fieldName;
             }
         }
-        
+
         // For each FlexForm field, check if there are DataStructures configured that use the subtype pattern
         foreach ($flexFormFields as $flexFormField) {
             $dsConfig = $tca['columns'][$flexFormField]['config']['ds'] ?? [];
-            
+
             if (!empty($dsConfig)) {
                 // Check if any DS key uses the subtype pattern (e.g., "*,list_type_value")
                 $hasSubtypeDS = false;
@@ -345,7 +345,7 @@ class TableAccessService implements SingletonInterface
                         break;
                     }
                 }
-                
+
                 // If there are subtype-based DataStructures, include the FlexForm field
                 if ($hasSubtypeDS && !isset($fields[$flexFormField])) {
                     // Add the FlexForm field configuration if it's not already present
@@ -353,7 +353,7 @@ class TableAccessService implements SingletonInterface
                 }
             }
         }
-        
+
         // Handle traditional subtypes_addlist (deprecated but still supported)
         $subtypesAddlist = $tca['types'][$type]['subtypes_addlist'] ?? [];
         if (!empty($subtypesAddlist) && is_array($subtypesAddlist)) {
@@ -371,10 +371,10 @@ class TableAccessService implements SingletonInterface
             }
         }
     }
-    
+
     /**
      * Get field names for a table and type (without full configuration)
-     * 
+     *
      * @param string $table Table name
      * @param string $type Record type (optional)
      * @return array List of field names
@@ -384,30 +384,30 @@ class TableAccessService implements SingletonInterface
         $fields = $this->getAvailableFields($table, $type);
         return array_keys($fields);
     }
-    
+
     /**
      * Get restrictions for a table
-     * 
+     *
      * @param string $table Table name
      * @return array List of restrictions
      */
     public function getTableRestrictions(string $table): array
     {
         $restrictions = [];
-        
+
         // Check if entire table is read-only
         if ($this->isTableReadOnly($table)) {
             $restrictions[] = 'Table is read-only';
         }
-        
+
         // Get field-level restrictions
         $fieldRestrictions = $this->getFieldRestrictions($table);
         $restrictions = array_merge($restrictions, $fieldRestrictions);
-        
+
         return $restrictions;
     }
-    
-    
+
+
     /**
      * Check if a table is truly restricted and should not be accessible via MCP
      */
@@ -417,7 +417,7 @@ class TableAccessService implements SingletonInterface
         if (!empty($GLOBALS['TCA'][$table]['ctrl']['adminOnly']) && !$this->getBackendUser()->isAdmin()) {
             return true;
         }
-        
+
         // Root-level tables that are dangerous to modify
         if (!empty($GLOBALS['TCA'][$table]['ctrl']['rootLevel'])) {
             // Allow some safe root-level tables
@@ -426,12 +426,12 @@ class TableAccessService implements SingletonInterface
                 'sys_domain', // Domain configuration
                 'sys_category', // Category system - safe for read operations
             ];
-            
+
             if (!in_array($table, $allowedRootTables)) {
                 return true;
             }
         }
-        
+
         // Specific dangerous system tables that should never be accessed via MCP
         $restrictedTables = [
             'sys_log', // System log - read-only, managed by system
@@ -449,26 +449,26 @@ class TableAccessService implements SingletonInterface
             'sys_news', // System news - admin-only
             'sys_file_reference', // FAL reference table - file handling not supported yet
         ];
-        
+
         if (in_array($table, $restrictedTables)) {
             return true;
         }
-        
+
         // Check for system group tables with workspace support
         // This is likely a misconfiguration as system configuration tables shouldn't support workspaces
         $groupName = $GLOBALS['TCA'][$table]['ctrl']['groupName'] ?? '';
         $isWorkspaceCapable = !empty($GLOBALS['TCA'][$table]['ctrl']['versioningWS']);
-        
+
         if ($groupName === 'system' && $isWorkspaceCapable) {
             // System tables with workspace support are suspicious
             // Examples: backend_layout, sys_template, sys_file_storage, sys_workspace
             // These are configuration tables that shouldn't be edited in workspaces
             return true;
         }
-        
+
         return false;
     }
-    
+
     /**
      * Check if a table is read-only
      */
@@ -478,7 +478,7 @@ class TableAccessService implements SingletonInterface
         if (!empty($GLOBALS['TCA'][$table]['ctrl']['readOnly'])) {
             return true;
         }
-        
+
         // Specific read-only tables that can be read but shouldn't be modified via MCP
         $readOnlyTables = [
             'sys_file', // Files are managed through file system, not direct DB edits
@@ -486,36 +486,36 @@ class TableAccessService implements SingletonInterface
             'sys_file_storage', // Storage configuration - sensitive
             'sys_file_metadata', // File metadata - usually auto-generated
         ];
-        
+
         if (in_array($table, $readOnlyTables)) {
             return true;
         }
-        
+
         // Tables without essential fields are typically read-only
         $tca = $GLOBALS['TCA'][$table] ?? [];
         $ctrl = $tca['ctrl'] ?? [];
-        
+
         // If table has no label field and no type field, it's likely a pure relation table
         // But relation tables like sys_file_reference should still be writable
         $hasLabel = !empty($ctrl['label']);
         $hasType = !empty($ctrl['type']);
-        $isRelationTable = strpos($table, '_mm') !== false || 
-                          strpos($table, 'sys_file_reference') !== false ||
-                          strpos($table, 'sys_category_record_mm') !== false;
-        
+        $isRelationTable = strpos($table, '_mm') !== false ||
+            strpos($table, 'sys_file_reference') !== false ||
+            strpos($table, 'sys_category_record_mm') !== false;
+
         // If it's a relation table, it should be writable regardless of label field
         if ($isRelationTable) {
             return false;
         }
-        
+
         // Non-relation tables without label field are typically read-only
         if (!$hasLabel && !$hasType) {
             return true;
         }
-        
+
         return false;
     }
-    
+
     /**
      * Check user permissions for a table
      */
@@ -526,9 +526,9 @@ class TableAccessService implements SingletonInterface
             'write' => false,
             'delete' => false,
         ];
-        
+
         $backendUser = $this->getBackendUser();
-        
+
         // Admin users have all permissions
         if ($backendUser->isAdmin()) {
             return [
@@ -537,17 +537,17 @@ class TableAccessService implements SingletonInterface
                 'delete' => true,
             ];
         }
-        
+
         // Check if user has access to the table
         if ($backendUser->check('tables_select', $table)) {
             $permissions['read'] = true;
         }
-        
+
         if ($backendUser->check('tables_modify', $table)) {
             $permissions['write'] = true;
             $permissions['delete'] = true;
         }
-        
+
         // For pages table, check page permissions
         if ($table === 'pages') {
             // This is simplified - in real scenarios, page permissions are more complex
@@ -555,10 +555,10 @@ class TableAccessService implements SingletonInterface
             $permissions['write'] = $backendUser->check('tables_modify', 'pages');
             $permissions['delete'] = $permissions['write'];
         }
-        
+
         return $permissions;
     }
-    
+
     /**
      * Get field restrictions for a table
      */
@@ -566,27 +566,27 @@ class TableAccessService implements SingletonInterface
     {
         $restrictions = [];
         $tca = $GLOBALS['TCA'][$table] ?? [];
-        
+
         if (empty($tca['columns'])) {
             return $restrictions;
         }
-        
+
         foreach ($tca['columns'] as $fieldName => $fieldConfig) {
             // Check exclude fields
             if (!empty($fieldConfig['exclude']) && !$this->getBackendUser()->check('non_exclude_fields', $table . ':' . $fieldName)) {
                 $restrictions[] = "Field '{$fieldName}' is excluded for current user";
             }
-            
+
             // Check displayCond
             if (!empty($fieldConfig['displayCond'])) {
                 // This is simplified - displayCond evaluation is complex
                 $restrictions[] = "Field '{$fieldName}' has display conditions";
             }
         }
-        
+
         return $restrictions;
     }
-    
+
     /**
      * Check if a specific field can be accessed
      *
@@ -628,6 +628,17 @@ class TableAccessService implements SingletonInterface
         // Check TSconfig field visibility (applies to all users including admins)
         $TSconfig = BackendUtility::getPagesTSconfig(0);
 
+        // Check if field is explicitly enabled or disabled via TCEFORM.[table].[field].types.[type].disabled
+        if (isset($TSconfig['TCEFORM.'][$table . '.'][$fieldName . '.']['types.'][$fieldType . '.']['disabled'])) {
+            $fieldDisabled = $TSconfig['TCEFORM.'][$table . '.'][$fieldName . '.']['types.'][$fieldType . '.']['disabled'] ?? '';
+            if ($fieldDisabled === '1' || $fieldDisabled === 1 || $fieldDisabled === true) {
+                return false;
+            }
+            if ($fieldDisabled === '0' || $fieldDisabled === 0   || $fieldDisabled === false) {
+                return true;
+            }
+        }
+
         // Check if field is globally disabled via TCEFORM.[table].[field].disabled
         $fieldDisabled = $TSconfig['TCEFORM.'][$table . '.'][$fieldName . '.']['disabled'] ?? '';
         if ($fieldDisabled === '1' || $fieldDisabled === 1 || $fieldDisabled === true) {
@@ -644,15 +655,15 @@ class TableAccessService implements SingletonInterface
 
         return true;
     }
-    
-    
+
+
     /**
      * Get control information for a table
      */
     protected function getTableControlInfo(string $table): array
     {
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
-        
+
         // Extract only relevant control fields
         $relevantFields = [
             'title', 'label', 'label_alt', 'label_alt_force',
@@ -661,22 +672,22 @@ class TableAccessService implements SingletonInterface
             'sortby', 'default_sortby', 'tstamp', 'crdate',
             'versioningWS', 'origUid', 'searchFields',
         ];
-        
+
         $controlInfo = [];
         foreach ($relevantFields as $field) {
             if (isset($ctrl[$field])) {
                 $controlInfo[$field] = $ctrl[$field];
             }
         }
-        
+
         return $controlInfo;
     }
-    
-    
+
+
     // =============================================================================
     // UTILITY METHODS FOR COMMON TCA OPERATIONS
     // =============================================================================
-    
+
     /**
      * Get the table title (label) for a table
      */
@@ -685,7 +696,7 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['title'] ?? $table;
     }
-    
+
     /**
      * Get the type field name for a table
      */
@@ -694,7 +705,7 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['type'] ?? null;
     }
-    
+
     /**
      * Get the label field name for a table
      */
@@ -703,16 +714,17 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['label'] ?? null;
     }
-    
+
     /**
      * Get the sorting field name for a table
      */
     public function getSortingFieldName(string $table): ?string
     {
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
-        return $ctrl['sortby'] ?? null;
+        $sortby = $ctrl['sortby'] ?? null;
+        return ($sortby !== null && $sortby !== '') ? $sortby : null;
     }
-    
+
     /**
      * Get the default sorting configuration for a table
      */
@@ -721,7 +733,7 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['default_sortby'] ?? null;
     }
-    
+
     /**
      * Get the timestamp field name for a table
      */
@@ -730,7 +742,7 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['tstamp'] ?? null;
     }
-    
+
     /**
      * Get the creation date field name for a table
      */
@@ -739,7 +751,7 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['crdate'] ?? null;
     }
-    
+
     /**
      * Get the language field name for a table
      */
@@ -748,7 +760,7 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['languageField'] ?? null;
     }
-    
+
     /**
      * Get the hidden field name for a table
      */
@@ -757,7 +769,7 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['enablecolumns']['disabled'] ?? null;
     }
-    
+
     /**
      * Get the translation parent field name for a table
      */
@@ -766,7 +778,7 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['transOrigPointerField'] ?? null;
     }
-    
+
     /**
      * Get the translation source field name for a table
      */
@@ -775,7 +787,7 @@ class TableAccessService implements SingletonInterface
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         return $ctrl['translationSource'] ?? null;
     }
-    
+
     /**
      * Get fields that are excluded in translations (l10n_mode = 'exclude')
      */
@@ -783,17 +795,17 @@ class TableAccessService implements SingletonInterface
     {
         $excludedFields = [];
         $columns = $GLOBALS['TCA'][$table]['columns'] ?? [];
-        
+
         foreach ($columns as $fieldName => $fieldConfig) {
             $l10nMode = $fieldConfig['l10n_mode'] ?? '';
             if ($l10nMode === 'exclude') {
                 $excludedFields[] = $fieldName;
             }
         }
-        
+
         return $excludedFields;
     }
-    
+
     /**
      * Check if a field allows language synchronization
      */
@@ -803,10 +815,10 @@ class TableAccessService implements SingletonInterface
         if (!$fieldConfig) {
             return false;
         }
-        
+
         return (bool)($fieldConfig['config']['behaviour']['allowLanguageSynchronization'] ?? false);
     }
-    
+
     /**
      * Get the search fields for a table
      */
@@ -814,26 +826,26 @@ class TableAccessService implements SingletonInterface
     {
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
         $searchFields = $ctrl['searchFields'] ?? '';
-        
+
         if (empty($searchFields)) {
             return [];
         }
-        
+
         return GeneralUtility::trimExplode(',', $searchFields, true);
     }
-    
+
     /**
      * Get essential fields for a table (fields that should always be included)
      */
     public function getEssentialFields(string $table): array
     {
         $essentialFields = ['uid', 'pid'];
-        
+
         // Add type field if it exists
         if ($typeField = $this->getTypeFieldName($table)) {
             $essentialFields[] = $typeField;
         }
-        
+
         // Add label field if it exists
         if ($labelField = $this->getLabelFieldName($table)) {
             $essentialFields[] = $labelField;
@@ -862,10 +874,10 @@ class TableAccessService implements SingletonInterface
         if ($sortingField = $this->getSortingFieldName($table)) {
             $essentialFields[] = $sortingField;
         }
-        
+
         return array_unique($essentialFields);
     }
-    
+
     /**
      * Get available types for a table
      */
@@ -875,22 +887,22 @@ class TableAccessService implements SingletonInterface
         if (!$typeField) {
             return ['1' => 'Default'];
         }
-        
+
         $typeConfig = $GLOBALS['TCA'][$table]['columns'][$typeField]['config'] ?? [];
         $items = $typeConfig['items'] ?? [];
-        
+
         // Use the shared parseSelectItems method
         $parsed = $this->parseSelectItems($items);
-        
+
         // Convert to the expected format (value => label)
         $types = [];
         foreach ($parsed['values'] as $value) {
             $types[$value] = $parsed['labels'][$value] ?? $value;
         }
-        
+
         return $types;
     }
-    
+
     /**
      * Get the field configuration for a specific field
      */
@@ -898,7 +910,7 @@ class TableAccessService implements SingletonInterface
     {
         return $GLOBALS['TCA'][$table]['columns'][$fieldName] ?? null;
     }
-    
+
     /**
      * Check if a field is a date field
      */
@@ -906,19 +918,19 @@ class TableAccessService implements SingletonInterface
     {
         // Common date fields in TYPO3
         $commonDateFields = ['tstamp', 'crdate', 'starttime', 'endtime', 'lastlogin', 'date'];
-        
+
         if (in_array($fieldName, $commonDateFields)) {
             return true;
         }
-        
+
         // Check TCA eval for date/datetime/time
         $fieldConfig = $this->getFieldConfig($table, $fieldName);
         if (!$fieldConfig) {
             return false;
         }
-        
+
         $config = $fieldConfig['config'] ?? [];
-        
+
         // Check eval rules
         if (!empty($config['eval'])) {
             $evalRules = GeneralUtility::trimExplode(',', $config['eval'], true);
@@ -926,15 +938,15 @@ class TableAccessService implements SingletonInterface
                 return true;
             }
         }
-        
+
         // Check renderType for inputDateTime
         if (($config['renderType'] ?? '') === 'inputDateTime') {
             return true;
         }
-        
+
         return false;
     }
-    
+
     /**
      * Check if a field is a FlexForm field
      */
@@ -944,30 +956,30 @@ class TableAccessService implements SingletonInterface
         if (!$fieldConfig) {
             return false;
         }
-        
+
         $config = $fieldConfig['config'] ?? [];
         if (!empty($config['type']) && $config['type'] === 'flex') {
             return true;
         }
-        
+
         // Check common FlexForm field names
         $knownFlexFormFields = [
             'tt_content' => ['pi_flexform'],
             'pages' => ['tx_templavoila_flex'],
         ];
-        
+
         if (isset($knownFlexFormFields[$table]) && in_array($fieldName, $knownFlexFormFields[$table])) {
             return true;
         }
-        
+
         // Check field name pattern
         if (strpos($fieldName, 'flexform') !== false) {
             return true;
         }
-        
+
         return false;
     }
-    
+
     /**
      * Parse default sorting configuration into field/direction pairs
      */
@@ -977,13 +989,13 @@ class TableAccessService implements SingletonInterface
         if (!$defaultSorting) {
             return [];
         }
-        
+
         $sortParts = GeneralUtility::trimExplode(',', $defaultSorting, true);
         $sorting = [];
-        
+
         foreach ($sortParts as $sortPart) {
             $sortPart = trim($sortPart);
-            
+
             // Extract field and direction
             if (preg_match('/^(.*?)\s+(ASC|DESC)$/i', $sortPart, $matches)) {
                 $field = trim($matches[1]);
@@ -994,13 +1006,13 @@ class TableAccessService implements SingletonInterface
                 $sorting[] = ['field' => $sortPart, 'direction' => 'ASC'];
             }
         }
-        
+
         return $sorting;
     }
-    
+
     /**
      * Parse select field items from TCA configuration
-     * 
+     *
      * @param array $items TCA items array
      * @param bool $skipDividers Whether to skip divider items
      * @return array Array with 'values' and 'labels' keys
@@ -1011,15 +1023,15 @@ class TableAccessService implements SingletonInterface
             'values' => [],
             'labels' => []
         ];
-        
+
         foreach ($items as $item) {
             if (!is_array($item)) {
                 continue;
             }
-            
+
             $itemValue = '';
             $itemLabel = '';
-            
+
             // Handle both associative and numeric index syntax
             if (isset($item['value']) && isset($item['label'])) {
                 // New associative syntax
@@ -1036,59 +1048,66 @@ class TableAccessService implements SingletonInterface
                     $itemValue = $item['numIndex']['value'];
                 }
             }
-            
+
             // Skip dividers if requested
             if ($skipDividers && $itemValue === '--div--') {
                 continue;
             }
-            
+
             if ($itemValue !== '') {
                 $result['values'][] = (string)$itemValue;
                 $result['labels'][$itemValue] = $itemLabel;
             }
         }
-        
+
         return $result;
     }
-    
+
     /**
      * Get allowed values for a select field
-     * 
+     *
      * @param string $table Table name
      * @param string $fieldName Field name
      * @return array|null Array of allowed values or null if not a select field
      */
     public function getSelectFieldAllowedValues(string $table, string $fieldName): ?array
     {
+        // tt_content.colPos: TCA select items usually list only the default columns (0–3).
+        // Backend layouts define arbitrary positions (e.g. 10, 20). Enforcing the static
+        // items list here wrongly rejects valid column IDs; DataHandler applies layout rules.
+        if ($table === 'tt_content' && $fieldName === 'colPos') {
+            return null;
+        }
+
         $fieldConfig = $this->getFieldConfig($table, $fieldName);
         if (!$fieldConfig) {
             return null;
         }
-        
+
         $config = $fieldConfig['config'] ?? [];
-        
+
         // Only process select fields
         if (($config['type'] ?? '') !== 'select') {
             return null;
         }
-        
+
         // If it's a foreign table select, we can't validate values here
         if (!empty($config['foreign_table'])) {
             return null;
         }
-        
+
         // Use the shared parseSelectItems method
         if (isset($config['items']) && is_array($config['items'])) {
             $parsed = $this->parseSelectItems($config['items']);
             return empty($parsed['values']) ? null : $parsed['values'];
         }
-        
+
         return null;
     }
-    
+
     /**
      * Validate a field value based on its TCA configuration
-     * 
+     *
      * @param string $table Table name
      * @param string $fieldName Field name
      * @param mixed $value Field value
@@ -1100,10 +1119,10 @@ class TableAccessService implements SingletonInterface
         if (!$fieldConfig) {
             return "Field '{$fieldName}' does not exist in table '{$table}'";
         }
-        
+
         $config = $fieldConfig['config'] ?? [];
         $fieldType = $config['type'] ?? '';
-        
+
         // Check max length for string fields
         if (in_array($fieldType, ['input', 'text', 'email', 'link', 'slug', 'color']) && is_string($value)) {
             $maxLength = $config['max'] ?? 0;
@@ -1111,14 +1130,14 @@ class TableAccessService implements SingletonInterface
                 return "Field '{$fieldName}' value exceeds maximum length of {$maxLength} characters";
             }
         }
-        
+
         // Validate select fields
         if ($fieldType === 'select' && empty($config['foreign_table'])) {
             $allowedValues = $this->getSelectFieldAllowedValues($table, $fieldName);
             if ($allowedValues !== null) {
                 // Handle comma-separated values for multiple select
                 $values = is_string($value) ? GeneralUtility::trimExplode(',', $value, true) : [$value];
-                
+
                 foreach ($values as $val) {
                     if (!in_array((string)$val, $allowedValues, true)) {
                         $allowedList = implode(', ', array_map(function($v) { return "'{$v}'"; }, $allowedValues));
@@ -1127,7 +1146,7 @@ class TableAccessService implements SingletonInterface
                 }
             }
         }
-        
+
         // Validate required fields
         if (!empty($config['required']) || !empty($config['eval'])) {
             $evalRules = GeneralUtility::trimExplode(',', $config['eval'] ?? '', true);
@@ -1137,10 +1156,10 @@ class TableAccessService implements SingletonInterface
                 }
             }
         }
-        
+
         return null;
     }
-    
+
     /**
      * Get record title/label using TYPO3's BackendUtility
      */
@@ -1148,7 +1167,7 @@ class TableAccessService implements SingletonInterface
     {
         return BackendUtility::getRecordTitle($table, $record);
     }
-    
+
     /**
      * Translate a TCA label using TYPO3's language system
      */
@@ -1169,9 +1188,9 @@ class TableAccessService implements SingletonInterface
                     return $label;
                 }
             }
-            
+
             $translated = $GLOBALS['LANG']->sL($label);
-            
+
             // If translation failed, try to extract a meaningful fallback
             if (empty($translated)) {
                 // Extract the last part of the LLL path as fallback
@@ -1179,19 +1198,19 @@ class TableAccessService implements SingletonInterface
                 if (preg_match('/\.([^.]+)\.title$/', $label, $matches)) {
                     return str_replace('_', ' ', ucfirst($matches[1]));
                 }
-                
+
                 // For other patterns, extract the last meaningful part
                 if (preg_match('/[:\.]([^:.]+)$/', $label, $matches)) {
                     return str_replace(['_', '-'], ' ', ucfirst($matches[1]));
                 }
-                
+
                 // Last resort: return the raw LLL reference (better than empty)
                 return $label;
             }
-            
+
             return $translated;
         }
-        
+
         return $label;
     }
 }
