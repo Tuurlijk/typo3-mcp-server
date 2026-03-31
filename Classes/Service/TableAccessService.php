@@ -628,17 +628,6 @@ class TableAccessService implements SingletonInterface
         // Check TSconfig field visibility (applies to all users including admins)
         $TSconfig = BackendUtility::getPagesTSconfig(0);
 
-        // Check if field is explicitly enabled or disabled via TCEFORM.[table].[field].types.[type].disabled
-        if (isset($TSconfig['TCEFORM.'][$table . '.'][$fieldName . '.']['types.'][$fieldType . '.']['disabled'])) {
-            $fieldDisabled = $TSconfig['TCEFORM.'][$table . '.'][$fieldName . '.']['types.'][$fieldType . '.']['disabled'] ?? '';
-            if ($fieldDisabled === '1' || $fieldDisabled === 1 || $fieldDisabled === true) {
-                return false;
-            }
-            if ($fieldDisabled === '0' || $fieldDisabled === 0   || $fieldDisabled === false) {
-                return true;
-            }
-        }
-
         // Check if field is globally disabled via TCEFORM.[table].[field].disabled
         $fieldDisabled = $TSconfig['TCEFORM.'][$table . '.'][$fieldName . '.']['disabled'] ?? '';
         if ($fieldDisabled === '1' || $fieldDisabled === 1 || $fieldDisabled === true) {
@@ -721,8 +710,7 @@ class TableAccessService implements SingletonInterface
     public function getSortingFieldName(string $table): ?string
     {
         $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
-        $sortby = $ctrl['sortby'] ?? null;
-        return ($sortby !== null && $sortby !== '') ? $sortby : null;
+        return $ctrl['sortby'] ?? null;
     }
     
     /**
@@ -1072,13 +1060,6 @@ class TableAccessService implements SingletonInterface
      */
     public function getSelectFieldAllowedValues(string $table, string $fieldName): ?array
     {
-        // tt_content.colPos: TCA select items usually list only the default columns (0–3).
-        // Backend layouts define arbitrary positions (e.g. 10, 20). Enforcing the static
-        // items list here wrongly rejects valid column IDs; DataHandler applies layout rules.
-        if ($table === 'tt_content' && $fieldName === 'colPos') {
-            return null;
-        }
-
         $fieldConfig = $this->getFieldConfig($table, $fieldName);
         if (!$fieldConfig) {
             return null;
@@ -1122,13 +1103,7 @@ class TableAccessService implements SingletonInterface
         
         $config = $fieldConfig['config'] ?? [];
         $fieldType = $config['type'] ?? '';
-
-        if ($table === 'tt_content' && $fieldName === 'colPos' && $value !== null && $value !== '') {
-            if (!is_numeric($value)) {
-                return "Field 'colPos' must be a numeric column position";
-            }
-        }
-
+        
         // Check max length for string fields
         if (in_array($fieldType, ['input', 'text', 'email', 'link', 'slug', 'color']) && is_string($value)) {
             $maxLength = $config['max'] ?? 0;
